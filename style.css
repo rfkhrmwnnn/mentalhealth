@@ -14,12 +14,25 @@
     --color-danger: #FCA5A5;
 }
 
+html, body {
+    overflow-x: clip;
+    max-width: 100%;
+}
+
 body {
     font-family: 'Plus Jakarta Sans', 'Poppins', sans-serif;
     background-color: var(--color-background);
     color: var(--color-text-primary);
     -webkit-tap-highlight-color: transparent;
-    overflow-x: hidden;
+}
+
+/* Screens/modals must never stack or flash before Alpine.js loads */
+[x-cloak] {
+    display: none !important;
+}
+
+img, svg, canvas, video {
+    max-width: 100%;
 }
 
 /* Custom Scrollbar */
@@ -94,8 +107,8 @@ body {
 /* Breathing Animation Circle */
 .breathing-circle-container {
     position: relative;
-    width: 220px;
-    height: 220px;
+    width: min(220px, 72vw);
+    height: min(220px, 72vw);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -128,8 +141,8 @@ body {
 .breathing-inner-circle {
     position: relative;
     z-index: 10;
-    width: 140px;
-    height: 140px;
+    width: min(140px, 46vw);
+    height: min(140px, 46vw);
     border-radius: 50%;
     background: #FFFFFF;
     box-shadow: 0 10px 30px rgba(168, 197, 255, 0.3);
