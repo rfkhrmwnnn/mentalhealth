@@ -46,7 +46,7 @@
     <script src="questionnaire-data.js"></script>
 
     <!-- Application Script (Cache-Busted for instant updates) -->
-    <script defer src="app.js?v=2.7"></script>
+    <script defer src="app.js?v=2.8"></script>
 
     <!-- Alpine.js & Plugins CDN -->
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
@@ -1918,7 +1918,7 @@
                         <!-- Active Mandatory Questionnaire Warning -->
                         <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2.5">
                             <span class="text-base">🔒</span>
-                            <span><strong>Mode Pengisian Wajib Aktif</strong>: Silakan selesaikan seluruh pertanyaan sebelum dapat meninggalkan sesi kuesioner. Progres tersimpan secara otomatis. Setiap bagian yang sudah terisi semua akan lanjut otomatis ke bagian berikutnya, dan setelah bagian terakhir selesai kuesioner langsung terkirim.</span>
+                            <span><strong>Mode Pengisian Wajib Aktif</strong>: Silakan selesaikan seluruh pertanyaan sebelum dapat meninggalkan sesi kuesioner. Progres tersimpan secara otomatis.</span>
                         </div>
                     </div>
 
@@ -2203,19 +2203,6 @@
                             </div>
 
                         </div>
-                    </div>
-
-                    <!-- Auto-advance / auto-submit countdown (cancellable) -->
-                    <div x-cloak x-show="$store.app.questionnaireAutoAdvancePending !== null"
-                         x-transition:enter="transition ease-out duration-200"
-                         x-transition:enter-start="opacity-0"
-                         x-transition:enter-end="opacity-100"
-                         class="fixed bottom-[calc(9.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-2rem)] max-w-md bg-[#1E293B] text-white rounded-3xl shadow-2xl pl-5 pr-2 py-2 flex items-center justify-between gap-3">
-                        <span class="text-xs font-semibold leading-snug min-w-0" x-text="$store.app.questionnaireAutoAdvanceIsSubmit ? 'Semua terisi, terkirim otomatis...' : 'Bagian selesai, lanjut otomatis...'"></span>
-                        <button type="button" @click="$store.app.cancelQuestionnaireAutoAdvance()"
-                                class="shrink-0 px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold transition-all">
-                            Batal
-                        </button>
                     </div>
 
                     <!-- Bottom Floating Navigation Buttons -->
