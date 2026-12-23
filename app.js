@@ -27,6 +27,11 @@ document.addEventListener('alpine:init', () => {
         questionnaireError: null,
         questionnaireValidationErrors: {},
         questionnaireCompletedAt: null,
+        questionnaireAutoAdvancePending: null, // Section index waiting to auto-advance/submit, or null
+        questionnaireAutoAdvanceIsSubmit: false,
+        questionnaireAutoAdvanceTimer: null,
+        questionnaireAutoAdvancedSections: {}, // Sections already auto-advanced once (no bounce-back on edit)
+        questionnaireAutoAdvanceCancelled: {}, // Sections where the user cancelled auto-advance
         showQuestionnaireLeaveWarning: false,
         showLogoutQuestionnaireModal: false,
         showQuestionnaireReviewModal: false,
@@ -659,6 +664,9 @@ document.addEventListener('alpine:init', () => {
             this.questionnaireError = null;
             this.questionnaireValidationErrors = {};
             this.questionnaireCompletedAt = null;
+            this.clearQuestionnaireAutoAdvance();
+            this.questionnaireAutoAdvancedSections = {};
+            this.questionnaireAutoAdvanceCancelled = {};
             this.showQuestionnaireLeaveWarning = false;
             this.showLogoutQuestionnaireModal = false;
             this.showQuestionnaireReviewModal = false;
@@ -1795,6 +1803,7 @@ Pesan Curhat Pengguna: ${promptText}`;
             }
             this.updateQuestionnaireProgress();
             this.saveQuestionnaireProgress();
+            this.scheduleQuestionnaireAutoAdvance(qId);
         },
 
         setQuestionnaireOther(qId, text) {
@@ -1805,7 +1814,95 @@ Pesan Curhat Pengguna: ${promptText}`;
                 }
                 this.updateQuestionnaireProgress();
                 this.saveQuestionnaireProgress();
+                this.scheduleQuestionnaireAutoAdvance(qId, true);
             }
+        },
+
+        isQuestionnaireSectionComplete(secIdx) {
+            if (!window.TEMANJIWA_QUESTIONNAIRE) return false;
+            const sec = window.TEMANJIWA_QUESTIONNAIRE.sections[secIdx];
+            if (!sec) return false;
+            return sec.questions.every(q => !q.required || this.isQuestionAnswered(q));
+        },
+
+        cancelQuestionnaireAutoAdvance() {
+            if (this.questionnaireAutoAdvanceTimer) {
+                clearTimeout(this.questionnaireAutoAdvanceTimer);
+                this.questionnaireAutoAdvanceTimer = null;
+            }
+            if (this.questionnaireAutoAdvancePending !== null) {
+                this.questionnaireAutoAdvanceCancelled[this.questionnaireAutoAdvancePending] = true;
+            }
+            this.questionnaireAutoAdvancePending = null;
+            this.questionnaireAutoAdvanceIsSubmit = false;
+        },
+
+        clearQuestionnaireAutoAdvance() {
+            if (this.questionnaireAutoAdvanceTimer) {
+                clearTimeout(this.questionnaireAutoAdvanceTimer);
+                this.questionnaireAutoAdvanceTimer = null;
+            }
+            this.questionnaireAutoAdvancePending = null;
+            this.questionnaireAutoAdvanceIsSubmit = false;
+        },
+
+        scheduleQuestionnaireAutoAdvance(qId, isOtherText = false) {
+            if (this.questionnaireStatus !== 'in_progress' || this.questionnaireSaving) return;
+            if (this.currentScreen !== 'questionnaire') return;
+            if (!window.TEMANJIWA_QUESTIONNAIRE) return;
+
+            const sections = window.TEMANJIWA_QUESTIONNAIRE.sections;
+            const secIdx = sections.findIndex(sec => sec.questions.some(q => q.id === qId));
+            if (secIdx === -1 || secIdx !== this.questionnaireCurrentSection) return;
+            if (this.questionnaireAutoAdvancedSections[secIdx]) return;
+            if (this.questionnaireAutoAdvanceCancelled[secIdx]) return;
+
+            if (!this.isQuestionnaireSectionComplete(secIdx)) {
+                this.clearQuestionnaireAutoAdvance();
+                return;
+            }
+
+            const question = sections[secIdx].questions.find(q => q.id === qId);
+            const isTyping = isOtherText || (question && ['text', 'textarea', 'number'].includes(question.type));
+            // Choice answers advance quickly; typed answers wait for a pause in
+            // typing so nobody is moved on (or submitted) mid-sentence.
+            const delay = isTyping ? 3000 : 800;
+            const isLastSection = secIdx === sections.length - 1;
+
+            this.clearQuestionnaireAutoAdvance();
+            this.questionnaireAutoAdvancePending = secIdx;
+            this.questionnaireAutoAdvanceIsSubmit = isLastSection;
+            this.questionnaireAutoAdvanceTimer = setTimeout(() => {
+                this.questionnaireAutoAdvanceTimer = null;
+                this.questionnaireAutoAdvancePending = null;
+                this.questionnaireAutoAdvanceIsSubmit = false;
+                if (this.questionnaireStatus !== 'in_progress' || this.questionnaireSaving) return;
+                if (this.currentScreen !== 'questionnaire') return;
+                if (this.questionnaireCurrentSection !== secIdx) return;
+                if (!this.isQuestionnaireSectionComplete(secIdx)) return;
+
+                this.questionnaireAutoAdvancedSections[secIdx] = true;
+
+                if (!isLastSection) {
+                    this.showToast('Bagian selesai, lanjut ke bagian berikutnya \u2713');
+                    this.nextQuestionnaireSection();
+                    return;
+                }
+
+                // Last section done: submit directly when everything is complete,
+                // otherwise jump to the first section that is still incomplete.
+                const firstIncomplete = sections.findIndex((sec, idx) => !this.isQuestionnaireSectionComplete(idx));
+                if (firstIncomplete === -1) {
+                    this.showToast('Semua pertanyaan terisi, kuesioner terkirim otomatis \u2713');
+                    this.submitQuestionnaire();
+                } else {
+                    this.showToast('Bagian ini selesai, masih ada bagian yang belum lengkap.');
+                    this.questionnaireCurrentSection = firstIncomplete;
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    this.saveQuestionnaireProgress();
+                    setTimeout(() => this.initLucideIcons(), 50);
+                }
+            }, delay);
         },
 
         getQuestionnaireAnswer(qId) {
@@ -1908,6 +2005,7 @@ Pesan Curhat Pengguna: ${promptText}`;
         },
 
         nextQuestionnaireSection() {
+            this.clearQuestionnaireAutoAdvance();
             if (this.questionnaireCurrentSection >= window.TEMANJIWA_QUESTIONNAIRE.sections.length) {
                 this.goToQuestionnaireSection(0);
                 return;
@@ -1929,6 +2027,7 @@ Pesan Curhat Pengguna: ${promptText}`;
         },
 
         prevQuestionnaireSection() {
+            this.clearQuestionnaireAutoAdvance();
             if (this.questionnaireCurrentSection > 0) {
                 this.questionnaireCurrentSection--;
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1938,6 +2037,7 @@ Pesan Curhat Pengguna: ${promptText}`;
         },
 
         goToQuestionnaireSection(idx) {
+            this.clearQuestionnaireAutoAdvance();
             if (idx < this.questionnaireCurrentSection) {
                 this.questionnaireCurrentSection = idx;
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1962,6 +2062,7 @@ Pesan Curhat Pengguna: ${promptText}`;
 
         submitQuestionnaire() {
             if (this.questionnaireSaving) return;
+            this.clearQuestionnaireAutoAdvance();
 
             if (!window.TEMANJIWA_QUESTIONNAIRE) {
                 this.showToast('Instrumen kuesioner tidak ditemukan.');
